@@ -1,0 +1,21 @@
+pluginManagement {
+    resolutionStrategy { eachPlugin { if (requested.id.id == "com.android.application") useModule("com.android.tools.build:gradle:" + requested.version) } }
+    repositories {
+        google { content { includeGroupByRegex("com[.]android.*"); includeGroupByRegex("androidx.*"); includeGroupByRegex("com[.]google.*") } }
+        mavenCentral()
+        gradlePluginPortal()
+    }
+}
+dependencyResolutionManagement {
+    repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
+    repositories {
+        maven {
+            url = uri("https://artifact.bytedance.com/repository/Volcengine")
+            content { includeGroupByRegex("com[.]pico.*") }
+        }
+        google { content { includeGroupByRegex("com[.]android.*"); includeGroupByRegex("androidx.*"); includeGroupByRegex("com[.]google.*") } }
+        mavenCentral()
+    }
+}
+rootProject.name = "Dimanche"
+include ':app'

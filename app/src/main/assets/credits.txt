@@ -1,0 +1,27 @@
+乔治·修拉（Georges Seurat, 1859–1891）
+《大碗岛的星期天下午》（A Sunday on La Grande Jatte — 1884），1884–1886 年，布面油画
+芝加哥艺术博物馆藏，入藏号 1926.224，馆藏 ID 27992
+https://www.artic.edu/artworks/27992
+
+本文件图源为 Wikimedia Commons 原作高清复制图。2026-12-19 核对的文件页与原图如下。
+https://commons.wikimedia.org/wiki/File:A_Sunday_on_La_Grande_Jatte,_Georges_Seurat,_1884.jpg
+https://commons.wikimedia.org/w/index.php?oldid=1301915983
+https://upload.wikimedia.org/wikipedia/commons/7/7d/A_Sunday_on_La_Grande_Jatte%2C_Georges_Seurat%2C_1884.jpg
+
+权利标注
+Commons 文件页将原作标为公有领域，使用 Public Domain Mark 1.0（PDM）。对忠实的平面艺术复制图，维基媒体基金会认为在美国亦属公有领域，并提示其他司法辖区的规定可能不同。PDM 是版权状态标记。此图取自 Commons，不据此宣称拥有馆方 CC0 授权或馆方背书。
+https://creativecommons.org/publicdomain/mark/1.0/
+https://commons.wikimedia.org/wiki/Commons:Reuse_of_PD-Art_photographs
+
+建议署名
+Georges Seurat, A Sunday on La Grande Jatte — 1884, Art Institute of Chicago, 1926.224. Image via Wikimedia Commons, Public Domain Mark 1.0.
+
+图像处理
+来源 JPEG 为 20,000 × 13,313 像素，325,347,055 字节，sRGB。
+来源 SHA-256  2cec472a25a2299ee928bd28e17eda15a0efad3ac97f4fd3a8fdb0cf5f5822fb
+本地使用 macOS sips 将原始文件等比缩至 7,680 × 5,112 像素，JPEG，sRGB，16,090,799 字节。保留整幅边缘与原始方向，左侧河岸、右侧持伞女子，无裁切、无生成式处理或放大。
+本地 SHA-256  7b6c74c75b797452fc1310d71a198ca268bc88285f04bb6cb8d748543ef9ef05  painting.jpg
+
+结尾插图、书房与画框素材使用 OpenAI 图像生成工具创作。结尾两幅插画以作者讲述及实物服装为依据，非原始照片，非芝加哥艺术博物馆藏品。游戏开场和放大观赏的画作本体取自前述公版图，未用生成图替代。
+展墙、展厅画框、画布和蝴蝶零件来自作者授权借用的 Still Sunday Pro 项目。其余三维场景、动作、着色器和音乐为本作编写。
+字体子集与许可见 FONT-LICENSE.txt。Three.js 许可见 THREE-LICENSE.txt。

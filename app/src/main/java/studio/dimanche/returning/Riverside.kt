@@ -1,0 +1,324 @@
+package studio.dimanche.returning
+
+import com.pico.spatial.core.ecs.Entity
+import org.json.JSONArray
+import java.io.Closeable
+import kotlin.math.*
+
+private fun Entity.show(yes:Boolean){
+    if(enabled!=yes)enabled=yes
+}
+
+private class Grove(val book:Repertoire,val banks:Entity){
+    private class Tree(a:JSONArray){
+        val variant=a.getInt(0);val x=a.f(1);val z=a.f(2);val yaw=a.f(3);val k=a.f(4)
+        var obj:Entity?=null
+        var near=false
+    }
+    private val all=book.data.list("trees").map{Tree(it)}
+    private val unused=ArrayDeque<Entity>()
+    private var lastX=1000f;private var lastZ=1000f
+    fun update(q:Journey){
+        if(abs(q.x-lastX)<1.6f&&abs(q.z-lastZ)<1.6f)return
+        lastX=q.x;lastZ=q.z
+        for(t in all){
+            val e=t.obj?:continue
+            if(abs(t.x-q.x)>82f||abs(t.z-q.z)>85f||hypot(t.x-q.x,t.z-q.z)>90f){
+                e.enabled=false;unused.addLast(e);t.obj=null
+            }
+        }
+        for(t in all){
+            val d=hypot(t.x-q.x,t.z-q.z)
+            if(d>81f)continue
+            val close=d<(if(t.near)25f else 20f)
+            val name=if(close)"canopy" else "linden"
+            val obj=t.obj
+            if(obj==null){
+                val next=unused.removeLastOrNull()?:banks.attach()
+                book.stamp(next,name+t.variant)
+                next.at(t.x,.35f,t.z).size(t.k).look(t.yaw)
+                next.enabled=true
+                t.obj=next;t.near=close
+            }else if(t.near!=close){book.stamp(obj,name+t.variant);t.near=close}
+        }
+    }
+}
+
+private class Wayfarer(val id:Int,a:JSONArray,cast:JSONArray){
+    val code=a.getInt(0)
+    private val ref=cast.getJSONObject(code)
+    val visitor=Local(id,code,ref.getString("title"),ref.getString("line"),ref.getString("again"))
+    val joints=ref.getJSONArray("joints")
+    val kind=ref.getString("kind")
+    val baseX=a.f(1);val baseZ=a.f(2);val k=a.f(3)
+    var yaw=a.f(4)
+    private val dx=a.f(5);private val dz=a.f(6);private val sway=a.f(7);private val rate=a.f(8)
+    private val walking=dx!=0f||dz!=0f
+    private var clock=0f
+    var x=baseX;var z=baseZ
+    fun move(q:Journey,dt:Float):Float{
+        val d=hypot(q.x-x,q.z-z)
+        if(walking){
+            if(q.salute!=id||q.greetingUntil<q.time)clock+=dt*smooth((d-1.7f)/1.3f)
+            val u=clock*rate
+            x=baseX+dx*sin(u)+sway*(sin(u*2f+.1f)-.1f)
+            z=baseZ+dz*sin(u)
+            val forward=atan2(dx*cos(u)+sway*2f*cos(2f*u+.1f),dz*cos(u))
+            val face=if(d<2.6f)atan2(q.x-x,q.z-z)else forward
+            yaw+=wrap(face-yaw).coerceIn(-3f*dt,3f*dt)
+        }
+        return d
+    }
+    inner class Figure(book:Repertoire,banks:Entity){
+        val root=banks.attach().size(k)
+        private val limb=mutableMapOf<Int,Entity>()
+        private val animal=kind=="dog"
+        private val reader=kind=="reader"
+        init{
+            val w=if(animal).62f else if(reader).83f else 1f
+            book.place(root,"shade").at(0f,.009f,0f).stretch(1.21f*w,1f,.96f*w)
+            for(i in 0 until joints.length()){
+                val no=joints.getInt(i)
+                val hinge=when(no){
+                    1->if(animal)V(0f,.41f,.2f)else V(0f,if(reader).73f else 1.4f,0f)
+                    3->V(.214f,1.316f,0f)
+                    4,5->V(0f,.9f,0f)
+                    6->V(-.245f,1.12f,.21f)
+                    8,9->V(0f,.413f,0f)
+                    10->V(0f,.448f,-.261f)
+                    else->V(0f,0f,0f)
+                }
+                val node=if(no==0)root else root.attach().at(hinge.x,hinge.y,hinge.z)
+                book.place(node,"guest${code}p$no").at(-hinge.x,-hinge.y,-hinge.z)
+                limb[no]=node
+            }
+        }
+        fun tick(q:Journey,d:Float){
+            val t=q.time;val walk=walking&&d>2.1f&&(q.salute!=id||t>q.greetingUntil)
+            val greet=q.salute==id&&t<q.greetingUntil
+            val cycle=if(animal)9.3f else 4.3f
+            val gait=if(walk)sin(clock*cycle+id*.79f)else 0f
+            root.at(x,.352f+.024f*abs(gait),z).look(yaw)
+            if(d>18f)return
+            val breath=sin(t*1.62f+id*3f)
+            val turn=if(d<4.2f)wrap(atan2(q.x-x,q.z-z)-yaw).coerceIn(-.95f,.95f)else breath*.13f
+            limb[1]?.look(turn,if(animal)breath*.36f else if(greet)breath*.19f else breath*.037f)
+            limb[3]?.look(0f,if(greet)-1.97f+sin(6.8f*t)*.22f else .267f*gait,if(greet).32f else 0f)
+            limb[4]?.look(0f,-.33f*gait);limb[5]?.look(0f,.33f*gait)
+            limb[6]?.look(0f,0f,.048f*breath)
+            limb[8]?.look(0f,.48f*gait);limb[9]?.look(0f,-.48f*gait)
+            limb[10]?.look(sin((if(greet)12f else 6.8f)*t+id)*.63f)
+        }
+    }
+    var figure:Figure?=null
+}
+
+private class Regatta(val book:Repertoire,val banks:Entity){
+    val boats=book.data.list("boats").map{it.numbers() to book.place(banks,"sail").size(it.f(2))}
+    private val glaze=book.place(banks,"glaze")
+    private val glint=book.place(banks,"glaze")
+    private val rings=Array(10){book.place(banks,"ring").apply{enabled=false}}
+    private val started=FloatArray(rings.size){-10f}
+    private var last=-10f;private var cursor=0
+    fun speak(q:Journey,side:Float){
+        val idx=cursor++%rings.size;started[idx]=q.time
+        val x=q.x+cos(q.yaw)*side;val z=q.z+sin(q.yaw)*side
+        rings[idx].at(x,.021f,z).size(.12f).enabled=true
+    }
+    fun tick(q:Journey){
+        val t=q.time
+        glaze.at(0f,0f,1.1f*sin(t*.35f))
+        glint.at(.037f*sin(t),.003f,2.2f+1.42f*cos(t*.41f)).stretch(1f,1f,.87f)
+        for((i,pair)in boats.withIndex()){
+            val (a,e)=pair
+            e.show(abs(q.z-a[1])<99f)
+            if(abs(q.z-a[1])<99f){
+                val u=t*a[4]+i*1.625f
+                e.at(a[0]+.98f*sin(u*.8f),.029f*sin(t*1.67f+i*2f),a[1]+4.81f*cos(u))
+                    .look(a[3]+.247f*sin(u+.81f),0f,.042f*sin(t*1.21f+i))
+            }
+        }
+        if(q.mode==Travel.BOAT&&!q.aloft&&t-last>.38f-.17f*q.pace&&abs(q.speed)>.25f){
+            last=t
+            if(q.left>.04f&&q.left<.54f)speak(q,-1.78f)
+            if(q.right>.04f&&q.right<.54f)speak(q,1.78f)
+            speak(q,0f)
+        }
+        rings.forEachIndexed{i,e->
+            val td=t-started[i]
+            if(td>=0f&&td<1.33f)e.stretch(.15f+td,1f,.11f+td*.81f)else e.show(false)
+        }
+    }
+}
+
+private class Dots(val book:Repertoire,val banks:Entity){
+    private val nodes=mutableMapOf<Int,Entity>()
+    private val spare=ArrayDeque<Entity>()
+    fun tick(q:Journey){
+        for((id,a)in q.map.seeds.withIndex()){
+            val d=hypot(a.x-q.x,a.z-q.z)
+            val node=nodes[id]
+            if(a.found||d>42f){
+                if(node!=null){nodes.remove(id);node.enabled=false;spare.add(node)}
+                continue
+            }
+            val dot=node?: (spare.removeLastOrNull()?:banks.attach().also{
+                book.place(it,"sun");book.place(it,"aureole")
+            }).also{it.enabled=true;nodes[id]=it}
+            dot.at(a.x,a.y+.084f*sin(q.time*2.1f+id),a.z).look(atan2(q.x-a.x,q.z-a.z))
+            dot.size((1f+.07f*cos(q.time*3f+id))*(1f+smooth((d-8f)/24f)*.57f))
+        }
+    }
+}
+
+/** The player is in local tracking space. There is no scripted camera roll,
+ * and no code ever overrides the SDK's eye transforms. Locomotion translates
+ * the scene under an inverse heading, leaving physical head motion intact.
+ */
+internal class Riverside(private val book:Repertoire,val q:Journey):Closeable{
+    val root=Entity()
+    private val morning=root.attach()
+    private val sky=book.place(morning,"sky").size(104f)
+    private val compass=morning.attach()
+    private val banks=compass.attach()
+    private val grove=Grove(book,banks)
+    private val lights=Dots(book,banks)
+    private val regatta=Regatta(book,banks)
+    private val actor=Performer(book,banks)
+    private val shadow=book.place(banks,"shade")
+    private val younger=Performer(book,banks,true)
+    private val here=book.place(banks,"shade").at(ECHO_X,.363f,ECHO_Z).stretch(1.1f,1f,.94f)
+    private val meadow=book.data.list("land").map{
+        val id=it.getInt(0)
+        Triple(it.f(2),book.place(banks,"bank$id"),if(it.getBoolean(3))book.place(banks,"field$id")else null)
+    }
+    private val spans=q.map.bridges.mapIndexed{i,z->z to book.place(banks,"bridge$i")}
+    private val visitors=book.data.list("people").mapIndexed{i,a->Wayfarer(i,a,book.data.getJSONArray("cast"))}
+    private val gallery=root.attach()
+    private val gate=gallery.attach().at(.042f,1.892f,-5.074f)
+    private val walls=book.place(gallery,"walls")
+    private val portrait=Performer(book,gallery,true)
+    private val floorShadow=book.place(gallery,"shade").at(-1.884f,.015f,-4.47f).stretch(1.42f,1f,.91f)
+    private val gateOpacity=gate.fade()
+    private var opening=if(q.moment==Moment.BANK&&!q.met&&q.count==0&&abs(q.z-6f)<.01f)0f else 4f
+    val arrived get()=opening>=2.5f
+    private var accumulator=0f
+    private var lastCensus=0f
+    private var closed=false
+    init{
+        book.place(banks,"seine")
+        book.place(banks,"floor0");book.place(banks,"floor1");book.place(banks,"piers")
+        book.place(gate,"frame");book.place(gate,"art")
+        portrait.root.at(-1.883f,.014f,-4.462f).look(3.42f).size(1.044f)
+        younger.root.at(ECHO_X,.352f,ECHO_Z)
+        sky.at(0f,1.55f,0f)
+        render(0f,true)
+    }
+    fun update(dt:Float){
+        if(closed||q.paused)return
+        opening+=dt
+        if(arrived){
+            val n=ceil(dt*60f).toInt().coerceAtLeast(1)
+            repeat(n){q.step(dt/n)}
+        }
+        render(dt,false)
+    }
+    fun sync(){render(0f,true)}
+    private fun render(dt:Float,force:Boolean){
+        val photo=q.moment==Moment.CAMERA||q.moment==Moment.DEVELOP||q.moment==Moment.PRINTS
+        val show=photo||!arrived
+        morning.show(!photo)
+        gallery.show(show)
+        if(show){
+            walls.show(photo);portrait.root.show(photo);floorShadow.show(photo)
+            if(photo){
+                gateOpacity.opacity=1f;gate.at(.042f,1.892f,-5.074f)
+                val depth=if(q.moment==Moment.PRINTS)-1.85f else 5.05f-5.21f/q.zoom
+                gallery.at(.476f+q.frameX,.04f+q.frameY,depth)
+                portrait.play("print",q.time*.32f)
+            }else{
+                val k=smooth((opening-.25f)/2.22f)
+                gallery.at(0f,0f,0f)
+                gate.at(0f,1.63f,-3.2f+k*2.52f)
+                gateOpacity.opacity=1f-smooth((opening-1.2f)/1.22f)
+            }
+        }
+        if(photo)return
+        val t=q.time
+        val boating=q.mode==Travel.BOAT
+        val third=(!q.closeView||q.moment==Moment.OFFER)
+        val behind=if(third)(if(boating)5.86f else 4.03f)+q.air*1.37f else 0f
+        val up=if(third)(if(boating).626f else .123f)+q.air*.373f else if(boating)-.441f else 0f
+        val offset=if(third&&q.mode==Travel.BIKE&&!q.aloft)-.58f else 0f
+        val asking=q.moment==Moment.OFFER
+        val view=if(asking)q.yaw+1.374f else q.yaw
+        if(asking){
+            compass.at(0f,-.128f,-4.25f).look(view)
+            banks.at(-(q.x+ECHO_X)*.5f,-q.elevation,-(q.z+ECHO_Z)*.5f)
+        }else {
+            compass.at(offset,-up,-behind).look(view)
+            banks.at(-q.x,-q.elevation,-q.z)
+        }
+        sky.look(view)
+        val visible=third||q.aloft||q.mode!=Travel.WALK
+        actor.root.show(visible)
+        if(visible){
+            val beat=when{
+                q.aloft->when(q.mode){Travel.BOAT->"soar";Travel.BIKE->"pedal";else->"glide"}
+                boating->"pull"
+                q.mode==Travel.BIKE->"ride"
+                abs(q.speed)>.12f->"walk"
+                else->"still"
+            }
+            val phase=when(beat){
+                "walk"->q.distance*.534f
+                "ride","pedal"->q.distance*.179f
+                "pull"->(q.left+q.right)*.5f
+                "soar","glide"->q.wingPhase
+                else->t*.337f
+            }
+            actor.root.at(q.x,q.elevation,q.z).look(-q.yaw)
+            actor.play(beat,phase,third,q.left,q.right,q.pace,q.wingPhase)
+        }
+        shadow.show(!q.aloft)
+        if(!q.aloft)shadow.at(q.x,q.groundY+.014f,q.z).look(-q.yaw)
+            .stretch(if(boating)1.87f else 1.2f,1f,if(boating)4.6f else 1.13f)
+        val d=hypot(q.x-ECHO_X,q.z-ECHO_Z)
+        val known=q.count>=NEED&&d<55f
+        here.show(known);younger.root.show(known)
+        if(known){
+            younger.root.look(if(q.met)1.57f else atan2(ECHO_X-q.x,ECHO_Z-q.z))
+            if(!q.met&&!asking&&d<14f)younger.play("wave",t*.97f)else younger.play("still",t*.337f)
+        }
+        accumulator+=dt
+        if(accumulator<.039f&&!force)return
+        val tick=accumulator;accumulator=0f
+        grove.update(q);lights.tick(q);regatta.tick(q)
+        lastCensus+=tick
+        if(lastCensus>.15f||force){
+            lastCensus=0f
+            for((z,bank,flowers)in meadow){
+                bank.show(abs(z-q.z)<120f);flowers?.show(abs(z-q.z)<53f)
+            }
+            for((z,e)in spans)e.show(abs(q.z-z)<99f)
+        }
+        var nearest:Local?=null
+        var min=3.63f
+        for(o in visitors){
+            if(abs(o.baseZ-q.z)>52f||abs(o.baseX-q.x)>55f){o.figure?.root?.show(false);continue}
+            val dist=o.move(q,tick)
+            if(dist>40f){o.figure?.root?.show(false);continue}
+            val e=o.figure?:o.Figure(book,banks).also{o.figure=it}
+            e.root.show(true)
+            if(dist<20f||lastCensus==0f||force)e.tick(q,dist)
+            if(dist<min&&q.mode!=Travel.BOAT&&!q.aloft){nearest=o.visitor;min=dist}
+        }
+        q.closest=nearest
+    }
+    override fun close(){
+        if(closed)return
+        closed=true
+        runCatching{root.destroy()}
+        book.close()
+    }
+}

@@ -1,0 +1,117 @@
+package studio.dimanche.returning
+
+import org.junit.Assert.*
+import org.junit.Test
+import kotlin.math.*
+
+class JourneyTest {
+    private fun tour():Journey{
+        val sun=mutableListOf<Sun>()
+        for(i in 0..26) {
+            val z=1f-10.5f*i
+            sun.add(Sun(22f+sin(i*1.45f)*.72f,1.35f,z))
+            if(i>=2)sun.add(Sun(9.7f+.7f*sin(i.toFloat()),.95f,z-6f))
+            if(i%2!=0)sun.add(Sun(8f+.52f*cos(i.toFloat()),7.85f,z))
+        }
+        return Journey(MapData(floatArrayOf(-22f,-100f,-200f,-283f,30f),
+            floatArrayOf(-77f,-169f,-302f,53f),sun,emptyList()))
+    }
+    private fun Journey.forSeconds(seconds:Int){repeat(60*seconds){step(1f/60)}}
+    @Test fun firstVisitFromShoreToPrint(){
+        val q=tour()
+        with(q){
+            act(Act.GO);forSeconds(16)
+            assertTrue(atDock);assertFalse(cruising);assertTrue(count>=2)
+            act(Act.USE);assertEquals(Travel.BOAT,mode)
+            act(Act.GO);forSeconds(46)
+            assertTrue(count>=6);assertEquals(-100f,pier,0f);assertTrue(atDock)
+            act(Act.USE);assertTrue(nearEcho)
+            act(Act.USE);assertEquals(Moment.OFFER,moment)
+            act(Act.ACCEPT);assertEquals(Moment.CAMERA,moment)
+            act(Act.CLOSER);adjust(.5f,-.2f);forSeconds(45)
+            assertEquals(Moment.CAMERA,moment);assertFalse(met)
+            act(Act.SHUTTER);assertEquals(Moment.DEVELOP,moment)
+            forSeconds(3);assertEquals(Moment.PRINTS,moment)
+            act(Act.STAY);assertEquals(Moment.BANK,moment);assertTrue(met);assertFalse(nearEcho)
+            act(Act.RESET_TRIP);assertFalse(met);assertEquals(0,count);assertEquals(0,score)
+        }
+    }
+    @Test fun restoreEveryChoiceAndCheckCamera(){
+        val q=tour()
+        q.act(Act.BIKE);q.act(Act.GO);q.forSeconds(7)
+        val resumed=tour()
+        assertTrue(resumed.restore(q.save()))
+        assertEquals(q.count,resumed.count);assertEquals(q.mode,resumed.mode)
+        assertEquals(q.z,resumed.z,.001f);assertFalse(resumed.cruising)
+        val before=resumed.z
+        resumed.act(Act.GO);resumed.suspend();resumed.forSeconds(5)
+        assertEquals(before,resumed.z,.001f)
+        assertFalse(resumed.restore("old-format"))
+        assertEquals(0,resumed.score)
+    }
+    @Test fun pullAndLandOnEitherSide(){
+        with(tour()){
+            act(Act.RECALL);act(Act.USE);assertEquals(Travel.BOAT,mode)
+            val start=z;act(Act.PORT);forSeconds(1);assertTrue(z<start);assertTrue(yaw>0)
+            act(Act.WINGS);forSeconds(2);assertTrue(air>.98f)
+            yaw=-TURN*.25f;act(Act.GO);forSeconds(7);act(Act.GO)
+            assertTrue(x < -16);act(Act.WINGS);forSeconds(3);assertEquals(Travel.WALK,mode)
+            assertTrue(abs(elevation-.35f)<.01f)
+        }
+    }
+    @Test fun clockCanRunLongAndStateIsBounded(){
+        with(tour()){
+            val r=java.util.Random(382L);val acts=listOf(Act.GO,Act.BOOST,Act.LEFT,Act.RIGHT,Act.USE,Act.BACK,Act.STEER,Act.WINGS,Act.BIKE,Act.ACCEPT,Act.SHUTTER,Act.STAY)
+            repeat(60*60*2){
+                if(it%3==0)act(acts[r.nextInt(acts.size)])
+                repeat(30){step(1f/60)}
+                assertTrue(x in -44f..44f&&z in -305f..45f)
+                assertTrue(speed.isFinite()&&yaw.isFinite()&&elevation.isFinite())
+                assertEquals(map.seeds.count{it.found},count)
+                if(it%120==0)assertTrue(tour().restore(save()))
+            }
+        }
+    }
+    @Test fun declineAndRevisit(){
+        with(tour()){
+            act(Act.BIKE);act(Act.GO);forSeconds(9);act(Act.GO);forSeconds(24)
+            assertTrue(nearEcho);act(Act.USE);act(Act.DECLINE)
+            assertTrue(nearEcho);act(Act.USE);act(Act.ACCEPT);act(Act.SHUTTER)
+            val after=tour();assertTrue(after.restore(save()));assertEquals(Moment.PRINTS,after.moment);assertTrue(after.met)
+        }
+    }
+
+    @Test fun accelerationChangesTravelAndViewWithoutLosingScore(){
+        for(mode in Travel.entries)for(fly in listOf(false,true)){
+            fun setUp()=tour().apply{
+                if(mode==Travel.BOAT){act(Act.RECALL);act(Act.USE)}
+                if(mode==Travel.BIKE)act(Act.BIKE)
+                if(fly){act(Act.WINGS);forSeconds(2)}
+            }
+            val a=setUp();val b=setUp()
+            a.act(Act.GO);b.act(Act.BOOST)
+            a.forSeconds(3);b.forSeconds(3)
+            assertTrue("Boost $mode $fly: ${b.distance} vs ${a.distance}",b.distance>a.distance*1.28f)
+            assertTrue(b.cruising&&b.fast)
+            val score=b.score;val z=b.z
+            b.act(Act.VIEW);assertTrue(b.closeView)
+            assertEquals(mode,b.mode);assertEquals(score,b.score);assertEquals(z,b.z,0f)
+            val c=tour()
+            assertTrue(c.restore(b.save()));assertTrue(c.closeView)
+            assertFalse(c.cruising||c.fast)
+            b.act(Act.BOOST);assertTrue(b.cruising&&!b.fast)
+            b.forSeconds(2);assertTrue(b.rush<.01f)
+            b.act(Act.STOP);assertEquals(0f,b.speed,0f);assertFalse(b.fast||b.cruising)
+        }
+    }
+    @Test fun fastCruiseStopsAtBothPiers(){
+        with(tour()){
+            act(Act.BIKE);act(Act.BOOST);forSeconds(6)
+            assertFalse(cruising||fast);assertTrue(atDock)
+            act(Act.USE);assertEquals(Travel.BOAT,mode)
+            act(Act.BOOST);forSeconds(30);assertTrue(atDock)
+            assertFalse(cruising||fast);assertTrue(count>=6)
+            act(Act.USE);assertTrue(nearEcho)
+        }
+    }
+}
