@@ -33,7 +33,7 @@ Windows 使用 gradlew.bat。开发测试包在 `app/build/outputs/apk/debug/app
 | Journey.kt | 运动、碰撞、换乘、视角、拾光、相遇与存档 |
 | Repertoire.kt、Riverside.kt | 加载并复用网格、贴图与动作，绘制两岸，管理可见性和资源释放 |
 | Riversong.kt | 环境声、音乐与操作反馈 |
-| app/src/test | 十项自动测试，含首轮流程、存档、落地、快慢速、靠泊边界、栈桥、遮挡、过桥与长序列随机操作 |
+| app/src/test | 十项自动测试，含首轮流程、存档、落地、快慢速、靠泊边界、靠泊边界、栈桥、遮挡、过桥与长序列随机操作 |
 
 先在 Three.js 中搭建和验证轻量场景，再把本作网格、贴图、动作和布局导出到 `app/src/main/assets/river`。本仓库直接使用这些本地资源，在 PICO Spatial SDK 中运行场景与玩法。构建无需 Node 或 WebView。
 

@@ -195,7 +195,7 @@ private fun label(r:Riverside):Label{
             // Keep the controls in front of the gunwales in first person.
             // Project from the reference eye so buttons retain their angular size.
             val depth=if(!q.paused&&q.moment==Moment.BANK&&q.closeView&&q.mode!=Travel.WALK).56f else 1f
-            controls?.size(padScale*depth)?.at(0f,1.58f+(y-1.58f)*depth,-1.617f*depth)
+            controls?.size(padScale*depth)?.at(0f,1.795f+(y-1.795f)*depth,-1.617f*depth)
                 ?.look(0f,if(q.paused)0f else -.205f)
             Log.i(LOG,"View ${q.moment}, pause=${q.paused}, found=${q.count}, score=${q.score}")
         }
