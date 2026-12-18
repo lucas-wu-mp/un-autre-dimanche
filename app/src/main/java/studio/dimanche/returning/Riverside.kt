@@ -26,10 +26,10 @@ private class Grove(val book:Repertoire,val banks:Entity){
         unused[key(t)].addLast(e)
         t.obj=null
     }
-    private var lastX=1000f;private var lastZ=1000f
-    fun update(q:Journey){
-        if(abs(q.x-lastX)<1.4f&&abs(q.z-lastZ)<1.4f)return
-        lastX=q.x;lastZ=q.z
+    private var lastX=1000f;private var lastZ=1000f;private var lastAngle=0f;private var lastArm=0f
+    fun update(q:Journey,view:SightLine){
+        if(abs(q.x-lastX)<.62f&&abs(q.z-lastZ)<.62f&&abs(q.yaw-lastAngle)<.1f&&abs(view.arm-lastArm)<.1f)return
+        lastX=q.x;lastZ=q.z;lastAngle=q.yaw;lastArm=view.arm
         for(t in all){
             val dx=t.x-q.x;val dz=t.z-q.z
             val d2=dx*dx+dz*dz
@@ -44,6 +44,10 @@ private class Grove(val book:Repertoire,val banks:Entity){
                 obj.at(t.x,.35f,t.z).size(t.k).look(t.yaw)
                 obj.enabled=true
                 t.obj=obj
+            }
+            if(d2<105f||t.obj?.enabled==false){
+                val blocked=view.blocks(t.x,t.z,.5f*t.k+.25f)
+                t.obj?.show(!blocked)
             }
         }
     }
@@ -60,6 +64,7 @@ private class Wayfarer(val id:Int,a:JSONArray,cast:JSONArray){
     private val dx=a.f(5);private val dz=a.f(6);private val sway=a.f(7);private val rate=a.f(8)
     private val walking=dx!=0f||dz!=0f
     private var clock=0f
+    private var moveX=0f;private var moveZ=0f
     var x=baseX;var z=baseZ
     fun move(q:Journey,dt:Float):Float{
         val d=hypot(q.x-x,q.z-z)
@@ -68,6 +73,16 @@ private class Wayfarer(val id:Int,a:JSONArray,cast:JSONArray){
             val u=clock*rate
             x=baseX+dx*sin(u)+sway*(sin(u*2f+.1f)-.1f)
             z=baseZ+dz*sin(u)
+            // Walker takes a short step out of the path of an approaching rider.
+            val c=cos(q.yaw);val h=sin(q.yaw)
+            val across=c*(x-q.x)+h*(z-q.z)
+            val ahead=h*(x-q.x)-c*(z-q.z)
+            val step=if(!q.aloft&&q.speed>.35f&&d<6f&&ahead>-.92f&&abs(across)<1.24f){
+                (if(across<0f)-1f else 1f)*(1.24f-abs(across))*smooth((2.89f+q.speed*.22f-ahead)*.72f)
+            }else 0f
+            val rate=1f-exp(-dt*(if(step==0f)2.8f else 6f))
+            moveX=mix(moveX,c*step,rate);moveZ=mix(moveZ,h*step,rate)
+            x+=moveX;z+=moveZ
             val forward=atan2(dx*cos(u)+sway*2f*cos(2f*u+.1f),dz*cos(u))
             val face=if(d<2.6f)atan2(q.x-x,q.z-z)else forward
             yaw+=wrap(face-yaw).coerceIn(-3f*dt,3f*dt)
@@ -313,12 +328,14 @@ internal class Riverside(private val book:Repertoire,val q:Journey):Closeable{
         accumulator+=dt
         if(accumulator<.039f&&!force)return
         val tick=accumulator;accumulator=0f
-        grove.update(q);lights.tick(q);regatta.tick(q)
+        val line=if(asking)SightLine((q.x+ECHO_X)*.5f,(q.z+ECHO_Z)*.5f,view,4.25f,0f)
+                 else SightLine(q.x,q.z,view,behind,offset)
+        grove.update(q,line);lights.tick(q);regatta.tick(q)
         lastCensus+=tick
         if(lastCensus>.15f||force){
             lastCensus=0f
             for((z,bank,flowers)in meadow){
-                bank.show(abs(z-q.z)<120f);flowers?.show(abs(z-q.z)<53f)
+                bank.show(abs(z-q.z)<107f);flowers?.show(abs(z-q.z)<46f)
             }
             for((z,e)in spans)e.show(abs(q.z-z)<99f)
         }
@@ -327,7 +344,9 @@ internal class Riverside(private val book:Repertoire,val q:Journey):Closeable{
         for(o in visitors){
             if(abs(o.baseZ-q.z)>52f||abs(o.baseX-q.x)>55f){o.figure?.root?.show(false);continue}
             val dist=o.move(q,tick)
-            if(dist>35f){o.figure?.root?.show(false);continue}
+            val radius=if(o.kind=="lady")1.34f else if(o.kind=="dog").37f else .69f
+            val obstructs=dist<10f&&q.elevation<2.8f&&line.blocks(o.x,o.z,radius*o.k+.22f)
+            if(dist>35f||obstructs){o.figure?.root?.show(false);continue}
             val e=o.figure?:o.Figure(book,banks).also{o.figure=it;it.root.enabled=false}
             val appeared=!e.root.enabled
             if(appeared)e.root.show(true)

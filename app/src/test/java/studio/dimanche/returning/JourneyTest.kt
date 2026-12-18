@@ -114,4 +114,27 @@ class JourneyTest {
             act(Act.USE);assertTrue(nearEcho)
         }
     }
+
+    @Test fun keepUmbrellasOutOfTheLens(){
+        val q=SightLine(22f,-2f,0f,4.26f,-.58f)
+        assertTrue(q.blocks(22.91f,1.5f,1.5f))
+        assertFalse(q.blocks(22.91f,-4f,1.5f))
+        assertFalse(q.blocks(25.5f,.1f,1.5f))
+        assertFalse(q.blocks(22.58f,5.8f,1.5f))
+        val reverse=SightLine(22f,-2f,TURN/2f,4.26f,-.58f)
+        assertFalse(reverse.blocks(22.91f,1.5f,1.5f))
+        assertTrue(reverse.blocks(21.71f,-4.13f,1.5f))
+        assertFalse(SightLine(22f,-2f,0f,0f,0f).blocks(22.91f,1.5f,1.5f))
+    }
+    @Test fun crossingBridgeDuringTakeoff(){
+        with(tour()){
+            mode=Travel.BOAT;x=9.8f;z=-70f
+            act(Act.WINGS);act(Act.BOOST)
+            repeat(320){
+                step(1f/60)
+                assertFalse(abs(z+77f)<3.4f&&elevation in 2.11f..5.9f)
+            }
+            assertTrue(z< -86f)
+        }
+    }
 }

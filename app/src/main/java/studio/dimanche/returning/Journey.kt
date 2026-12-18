@@ -12,6 +12,20 @@ internal fun smooth(t:Float):Float {val u=t.coerceIn(0f,1f);return u*u*(3f-2f*u)
 internal fun mix(a:Float,b:Float,k:Float)=a+(b-a)*k
 internal fun wrap(a:Float)=atan2(sin(a),cos(a))
 
+/** Visibility is tested in the direction of the camera boom. The character,
+ * the road ahead and the caller in the portrait scene remain in the shot. */
+internal class SightLine(private val x:Float,private val z:Float,yaw:Float,val arm:Float,private val offset:Float){
+    private val c=cos(yaw);private val h=sin(yaw)
+    fun blocks(u:Float,v:Float,radius:Float):Boolean{
+        val a=u-x;val b=v-z
+        if(arm<.01f)return a*a+b*b<.098f
+        val depth=-h*a+c*b
+        if(depth<.11f||depth>arm+radius)return false
+        val across=c*a+h*b+offset*min(1f,depth/arm)
+        return abs(across)<radius
+    }
+}
+
 internal enum class Travel { WALK, BIKE, BOAT }
 internal enum class Moment { BANK, OFFER, CAMERA, DEVELOP, PRINTS }
 internal enum class Act {
@@ -276,6 +290,16 @@ internal class Journey(val map:MapData, val sound:(String)->Unit={}) {
             if(boat)x=x.coerceIn(-13.9f,13.9f)
             else if(abs(x)<16.51f)x=if(ox<0f)-16.51f else 16.51f
         }
+        if(flying&&abs(x)<35f){
+            val clearance=map.bridges.minOf{abs(z-it)}
+            if(clearance<16f)altitude=max(altitude,3.1f+3.9f*smooth((16f-clearance)/10f))
+        }
+        if(air>.001f&&air<.999f&&abs(x)<36f&&elevation in 2.1f..5.91f){
+            for(j in map.bridges)if(abs(z-j)<3.7f){
+                z=j+(if(oz<j)-3.73f else 3.73f)
+                speed*=exp(-dt*5f)
+            }
+        }
         if(air<.57f){
             for(j in map.bridges)if(abs(z-j)<3.48f&&abs(x)<36f){
                 val wall=5.25f+10.5f*round((x-5.25f)/10.5f)
@@ -293,7 +317,7 @@ internal class Journey(val map:MapData, val sound:(String)->Unit={}) {
             if(water&&!boat){previousMode=mode;mode=Travel.BOAT;x=x.coerceIn(-14f,14f);speed*=.36f;sound("row")}
             else if(!water&&boat){mode=previousMode;speed*=.36f}
         }
-        if(flying&&abs(x)<35f&&map.bridges.any{abs(z-it)<8f})altitude=max(altitude,7f)
+        
         distance+=hypot(x-ox,z-oz)
         for(o in map.seeds){
             if(o.found||abs(o.y-elevation-.95f)>2.04f||abs(o.z-z)>2.9f)continue
