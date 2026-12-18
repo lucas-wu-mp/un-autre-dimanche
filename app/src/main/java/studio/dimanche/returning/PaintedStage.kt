@@ -182,7 +182,7 @@ private fun label(r:Riverside):Label{
         val q=set.q;val last=board
         val next=label(set)
         if(last==next)return
-        if(last?.moment!=next.moment||last.paused!=next.paused){
+        if(last?.moment!=next.moment||last.paused!=next.paused||last.first!=next.first||last.mode!=next.mode){
             val final=q.moment==Moment.PRINTS
             print?.enabled=final;lens?.enabled=q.moment==Moment.CAMERA
             val y=when{
@@ -192,7 +192,11 @@ private fun label(r:Riverside):Label{
                 q.moment==Moment.OFFER->1.01f
                 else->.879f
             }
-            controls?.at(0f,y,-1.617f)?.look(0f,if(q.paused)0f else -.205f)
+            // Keep the controls in front of the gunwales in first person.
+            // Project from the reference eye so buttons retain their angular size.
+            val depth=if(!q.paused&&q.moment==Moment.BANK&&q.closeView&&q.mode!=Travel.WALK).56f else 1f
+            controls?.size(padScale*depth)?.at(0f,1.58f+(y-1.58f)*depth,-1.617f*depth)
+                ?.look(0f,if(q.paused)0f else -.205f)
             Log.i(LOG,"View ${q.moment}, pause=${q.paused}, found=${q.count}, score=${q.score}")
         }
         board=next

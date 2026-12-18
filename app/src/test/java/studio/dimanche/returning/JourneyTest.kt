@@ -137,4 +137,17 @@ class JourneyTest {
             assertTrue(z< -86f)
         }
     }
+
+    @Test fun keepGunwalesClearOfBothSidesOfTheJetty(){
+        for(sign in listOf(-1f,1f))with(tour()){
+            mode=Travel.BOAT;z=-88f;x=13.8f*sign
+            act(Act.VIEW);act(Act.BOOST)
+            forSeconds(10)
+            assertTrue(atDock && closeView && abs(x)<=10.43f)
+            assertFalse(cruising)
+            act(Act.USE)
+            assertEquals(Travel.WALK,mode)
+            assertEquals(sign*22f,x,.001f)
+        }
+    }
 }

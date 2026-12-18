@@ -318,6 +318,13 @@ internal class Journey(val map:MapData, val sound:(String)->Unit={}) {
             else if(!water&&boat){mode=previousMode;speed*=.36f}
         }
         
+        // A pier ends at |x|=12.08. Keep the bow clear while approaching it.
+        if(mode==Travel.BOAT&&air<=.001f){
+            val margin=smooth((8.0f-abs(z-pier))/5f)
+            val bankLimit=mix(13.9f,10.42f,margin)
+            x=x.coerceIn(-bankLimit,bankLimit)
+        }
+        x=x.coerceIn(-43f,43f);z=z.coerceIn(UPSTREAM,DOWNSTREAM)
         distance+=hypot(x-ox,z-oz)
         for(o in map.seeds){
             if(o.found||abs(o.y-elevation-.95f)>2.04f||abs(o.z-z)>2.9f)continue

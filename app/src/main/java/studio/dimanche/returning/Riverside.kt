@@ -272,7 +272,7 @@ internal class Riverside(private val book:Repertoire,val q:Journey):Closeable{
         val boating=q.mode==Travel.BOAT
         val third=(!q.closeView||q.moment==Moment.OFFER)
         val behind=if(third)(if(boating)6.78f else 4.26f)+q.air*1.37f else 0f
-        val up=if(third)(if(boating).626f else .123f)+q.air*.373f else if(boating)-.441f else 0f
+        val up=if(third)(if(boating).626f else .123f)+q.air*.373f else if(boating)-.29f else 0f
         val offset=if(third&&q.mode==Travel.BIKE&&!q.aloft)-.58f else 0f
         val asking=q.moment==Moment.OFFER
         val view=if(asking)q.yaw+1.374f else q.yaw
