@@ -265,6 +265,7 @@ internal class Journey(val map:MapData, val sound:(String)->Unit={}) {
             val wish=if(stepping>0f)-1.37f else if(cruising)cap*(if(slow).522f else 1f)*(1f+pace*(if(glide).61f else if(ride).73f else .76f)) else 0f
             speed=mix(speed,wish,1f-exp(-dt*(if(glide)2.7f else 5.1f)))
         }
+        if(abs(speed)<.001f)speed=0f
         stepping=(stepping-dt).coerceAtLeast(0f)
         val ox=x;val oz=z
         x+=sin(yaw)*dt*speed;z-=cos(yaw)*dt*speed

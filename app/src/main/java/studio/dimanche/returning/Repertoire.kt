@@ -77,7 +77,14 @@ internal class Repertoire:Closeable{
     lateinit var data:JSONObject
     lateinit var map:MapData
     private var closed=false
-    private fun <T:Closeable>keep(item:T):T{stock.add(item);return item}
+    // A model can be temporarily invisible, or absent until the next
+    // bend. SDK scene-scoped references may close when the last instance
+    // disappears. Keep one explicit owner for the entire stage lifetime.
+    private fun <T:Resource>keep(item:T):T{
+        stock.add(item)
+        item.toGlobal()
+        return item
+    }
     private fun paint(assets:AssetManager,h:JSONObject):UnlitMaterial{
         val tex=h.getString("texture")
         val path=if(tex.startsWith("../"))tex.removePrefix("../") else "river/$tex"
@@ -101,10 +108,10 @@ internal class Repertoire:Closeable{
             val mat=keep(UnlitMaterial.create(mode))
             mat.setApplyToneMapping(false)
             mat.setCullingMode(MaterialCullingMode.NONE)
-            if(alpha=="cut")mat.setOpacityThreshold(if(tex=="flowers.png").27f else .35f)
+            if(alpha=="cut")mat.setOpacityThreshold(if(tex=="flowers.png").24f else .32f)
             if(mode==BlendingMode.TRANSPARENT){
                 mat.setDepthWrite(false);mat.setDepthTest(true)
-                mat.setOpacity(if(tex=="glaze.png").53f else .98f)
+                mat.setOpacity(if(tex=="glaze.png").73f else .98f)
             }
             val repeat=when(wrap){
                 "edge"->SamplerWrapMode.CLAMP_TO_EDGE
@@ -155,6 +162,7 @@ internal class Repertoire:Closeable{
         if(closed)return
         closed=true
         stock.asReversed().forEach{runCatching{it.close()}}
+        Log.i(LOG,"Released ${stock.size} resources")
         stock.clear();shapes.clear();textures.clear();materials.clear()
     }
 }

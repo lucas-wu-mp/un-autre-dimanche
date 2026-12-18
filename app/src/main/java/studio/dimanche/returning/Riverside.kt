@@ -16,30 +16,35 @@ private class Grove(val book:Repertoire,val banks:Entity){
         var near=false
     }
     private val all=book.data.list("trees").map{Tree(it)}
-    private val unused=ArrayDeque<Entity>()
+    // Each pooled entity permanently owns a single ModelComponent.
+    // Far/near changes only swap enabled instances, never rebind the mesh.
+    private val unused=Array(8){ArrayDeque<Entity>()}
+    private fun key(t:Tree) = t.variant+(if(t.near)4 else 0)
+    private fun recycle(t:Tree){
+        val e=t.obj?:return
+        e.enabled=false
+        unused[key(t)].addLast(e)
+        t.obj=null
+    }
     private var lastX=1000f;private var lastZ=1000f
     fun update(q:Journey){
-        if(abs(q.x-lastX)<1.6f&&abs(q.z-lastZ)<1.6f)return
+        if(abs(q.x-lastX)<1.4f&&abs(q.z-lastZ)<1.4f)return
         lastX=q.x;lastZ=q.z
         for(t in all){
-            val e=t.obj?:continue
-            if(abs(t.x-q.x)>82f||abs(t.z-q.z)>85f||hypot(t.x-q.x,t.z-q.z)>90f){
-                e.enabled=false;unused.addLast(e);t.obj=null
+            val dx=t.x-q.x;val dz=t.z-q.z
+            val d2=dx*dx+dz*dz
+            if(d2>76f*76f){recycle(t);continue}
+            if(d2>68f*68f&&t.obj==null)continue
+            val close=d2<(if(t.near)22f*22f else 17f*17f)
+            if(close!=t.near){recycle(t);t.near=close}
+            if(t.obj==null){
+                val slot=unused[key(t)]
+                val name=if(close)"canopy" else "linden"
+                val obj=slot.removeLastOrNull()?:book.place(banks,name+t.variant)
+                obj.at(t.x,.35f,t.z).size(t.k).look(t.yaw)
+                obj.enabled=true
+                t.obj=obj
             }
-        }
-        for(t in all){
-            val d=hypot(t.x-q.x,t.z-q.z)
-            if(d>81f)continue
-            val close=d<(if(t.near)25f else 20f)
-            val name=if(close)"canopy" else "linden"
-            val obj=t.obj
-            if(obj==null){
-                val next=unused.removeLastOrNull()?:banks.attach()
-                book.stamp(next,name+t.variant)
-                next.at(t.x,.35f,t.z).size(t.k).look(t.yaw)
-                next.enabled=true
-                t.obj=next;t.near=close
-            }else if(t.near!=close){book.stamp(obj,name+t.variant);t.near=close}
         }
     }
 }
@@ -186,6 +191,10 @@ internal class Riverside(private val book:Repertoire,val q:Journey):Closeable{
     private val regatta=Regatta(book,banks)
     private val actor=Performer(book,banks)
     private val shadow=book.place(banks,"shade")
+    private val castShadow=book.place(banks,"shade")
+    private val wake=book.place(banks,"wake")
+    private val breeze=book.place(banks,"gust")
+    private val portraitShadow=book.place(banks,"shade").at(ECHO_X+.78f,.363f,ECHO_Z+.56f).stretch(2.95f,1f,.78f).look(-.59f)
     private val younger=Performer(book,banks,true)
     private val here=book.place(banks,"shade").at(ECHO_X,.363f,ECHO_Z).stretch(1.1f,1f,.94f)
     private val meadow=book.data.list("land").map{
@@ -206,7 +215,7 @@ internal class Riverside(private val book:Repertoire,val q:Journey):Closeable{
     private var lastCensus=0f
     private var closed=false
     init{
-        book.place(banks,"seine")
+        book.place(banks,"seine");book.place(banks,"stipple")
         book.place(banks,"floor0");book.place(banks,"floor1");book.place(banks,"piers")
         book.place(gate,"frame");book.place(gate,"art")
         portrait.root.at(-1.883f,.014f,-4.462f).look(3.42f).size(1.044f)
@@ -247,7 +256,7 @@ internal class Riverside(private val book:Repertoire,val q:Journey):Closeable{
         val t=q.time
         val boating=q.mode==Travel.BOAT
         val third=(!q.closeView||q.moment==Moment.OFFER)
-        val behind=if(third)(if(boating)5.86f else 4.03f)+q.air*1.37f else 0f
+        val behind=if(third)(if(boating)6.78f else 4.26f)+q.air*1.37f else 0f
         val up=if(third)(if(boating).626f else .123f)+q.air*.373f else if(boating)-.441f else 0f
         val offset=if(third&&q.mode==Travel.BIKE&&!q.aloft)-.58f else 0f
         val asking=q.moment==Moment.OFFER
@@ -283,9 +292,20 @@ internal class Riverside(private val book:Repertoire,val q:Journey):Closeable{
         shadow.show(!q.aloft)
         if(!q.aloft)shadow.at(q.x,q.groundY+.014f,q.z).look(-q.yaw)
             .stretch(if(boating)1.87f else 1.2f,1f,if(boating)4.6f else 1.13f)
+        val grounded=!q.aloft&&!boating
+        castShadow.show(grounded)
+        if(grounded)castShadow.at(q.x+.82f,q.groundY+.015f,q.z+.60f)
+            .look(-.62f).stretch(3.19f,1f,if(q.mode==Travel.BIKE)1.27f else .89f)
+        val skimming=boating&&!q.aloft&&abs(q.speed)>.32f
+        wake.show(skimming)
+        if(skimming)wake.at(q.x,.036f,q.z).look(-q.yaw).stretch(.98f+sin(q.time*4.2f)*.045f,1f,.53f+abs(q.speed)*.071f)
+        val racing=third&&q.fast&&q.rush>.36f&&q.speed>2f
+        breeze.show(racing)
+        if(racing)breeze.at(q.x,q.elevation+.05f,q.z).look(-q.yaw)
+            .stretch(if(boating)1.5f else .93f,1f,q.rush*(.92f+sin(q.time*8.12f)*.08f))
         val d=hypot(q.x-ECHO_X,q.z-ECHO_Z)
         val known=q.count>=NEED&&d<55f
-        here.show(known);younger.root.show(known)
+        here.show(known);portraitShadow.show(known);younger.root.show(known)
         if(known){
             younger.root.look(if(q.met)1.57f else atan2(ECHO_X-q.x,ECHO_Z-q.z))
             if(!q.met&&!asking&&d<14f)younger.play("wave",t*.97f)else younger.play("still",t*.337f)
@@ -307,10 +327,11 @@ internal class Riverside(private val book:Repertoire,val q:Journey):Closeable{
         for(o in visitors){
             if(abs(o.baseZ-q.z)>52f||abs(o.baseX-q.x)>55f){o.figure?.root?.show(false);continue}
             val dist=o.move(q,tick)
-            if(dist>40f){o.figure?.root?.show(false);continue}
-            val e=o.figure?:o.Figure(book,banks).also{o.figure=it}
-            e.root.show(true)
-            if(dist<20f||lastCensus==0f||force)e.tick(q,dist)
+            if(dist>35f){o.figure?.root?.show(false);continue}
+            val e=o.figure?:o.Figure(book,banks).also{o.figure=it;it.root.enabled=false}
+            val appeared=!e.root.enabled
+            if(appeared)e.root.show(true)
+            if(appeared||dist<16f||lastCensus==0f||force)e.tick(q,dist)
             if(dist<min&&q.mode!=Travel.BOAT&&!q.aloft){nearest=o.visitor;min=dist}
         }
         q.closest=nearest
