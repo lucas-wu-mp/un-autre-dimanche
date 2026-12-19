@@ -68,7 +68,7 @@ private fun label(r:Riverside):Label{
           horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(14.dp)){
             when{
                 l.paused->{
-                    Line("点一次加速，再点恢复常速。停下后，向下拖动划桨。",28,brass)
+                    Line("加速片刻，便能飞奔。想慢下来，点「常速」。",28,brass)
                     Bar{
                         Choice("继续",145,31,true){action(Act.RESUME)}
                         Choice(if(l.first)"看见自己" else "第一人称",174,28){action(Act.VIEW)}
@@ -240,7 +240,7 @@ private fun label(r:Riverside):Label{
                 if(now-stored>1600000000L){diary.save(set.q);stored=now}
                 if(now-ledger>15_000_000_000L){
                     val q=set.q
-                    Log.i(LOG,"Loop ${q.moment} ${q.mode} x=${q.x} z=${q.z} sun=${q.count} score=${q.score} frames=$frames span=${(now-ledger)/1000000L} ms paused=${q.paused} speed=${q.speed} boost=${q.fast}")
+                    Log.i(LOG,"Loop ${q.moment} ${q.mode} x=${q.x} z=${q.z} sun=${q.count} score=${q.score} frames=$frames span=${(now-ledger)/1000000L} ms paused=${q.paused} speed=${q.speed} boost=${q.fast} surge=${q.surge} cadence=${q.cadence}")
                     frames=0;ledger=now
                 }
             }

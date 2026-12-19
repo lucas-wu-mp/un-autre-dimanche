@@ -150,4 +150,54 @@ class JourneyTest {
             assertEquals(sign*22f,x,.001f)
         }
     }
+    @Test fun sprintBuildsAfterASecondThenSettlesWithoutOvercrankingLegs(){
+        for(fps in listOf(24,60,72,90,120)){
+            val q=tour()
+            q.x=35f
+            q.act(Act.BOOST)
+            repeat(fps){q.step(1f/fps)}
+            assertTrue(q.surge<.001f)
+            val initial=q.speed
+            repeat(4*fps){
+                q.step(1f/fps)
+                assertTrue(q.cadence in 0f..2.031f)
+            }
+            assertTrue(q.speed>1.74f*initial)
+            assertTrue(q.surge>.98f)
+            q.act(Act.BOOST)
+            repeat(2*fps){q.step(1f/fps)}
+            assertTrue(q.surge<.001f && q.rush<.01f)
+            assertEquals(2.35f,q.speed,.04f)
+            q.act(Act.STOP);assertEquals(0f,q.cadence,0f)
+        }
+    }
+    @Test fun doubleOarKeepsCourseAndSingleOarsAreMirrored(){
+        fun rowing()=tour().apply{act(Act.RECALL);act(Act.USE)}
+        val a=rowing();val b=rowing();val c=rowing()
+        a.act(Act.PORT);b.act(Act.STARBOARD);c.act(Act.BOOST)
+        repeat(600){
+            for(q in listOf(a,b,c))q.step(1f/90)
+            assertEquals(a.yaw,-b.yaw,.0001f)
+            assertEquals(0f,c.yaw,.0001f)
+            assertEquals(c.left,c.right,.0001f)
+        }
+        assertTrue(a.yaw>.10f && a.yaw<.26f)
+        assertEquals(a.z,b.z,.001f)
+        assertEquals(9.8f,c.x,.001f)
+    }
+    @Test fun fastFlightHasASelectableComfortLimit(){
+        fun flight(first:Boolean,calm:Boolean):Journey=tour().apply{
+            if(first)act(Act.VIEW)
+            if(calm)act(Act.SLOW)
+            act(Act.WINGS);act(Act.BOOST);forSeconds(5)
+        }
+        val normal=flight(false,false)
+        val eyes=flight(true,false)
+        val quiet=flight(true,true)
+        assertTrue(normal.speed>17f&&normal.speed<19f)
+        assertTrue(eyes.speed<normal.speed&&eyes.speed>10f)
+        assertTrue(quiet.lift==0f&&quiet.speed<5f)
+        normal.suspend();assertEquals(0f,normal.lift,0f)
+        normal.act(Act.RESUME);normal.forSeconds(1);assertEquals(0f,normal.speed,0f)
+    }
 }

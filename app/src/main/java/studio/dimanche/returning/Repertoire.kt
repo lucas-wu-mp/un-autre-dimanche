@@ -184,8 +184,14 @@ internal class Performer(book:Repertoire,parent:Entity,retro:Boolean=false){
     }
     private var signature=""
     fun play(name:String,phase:Float,showBody:Boolean=true,left:Float=phase,right:Float=phase,boost:Float=0f,flap:Float=phase){
-        val clip=clips.getValue(name)
-        val rush=if(boost>.003f)clips[name+"Fast"]else null
+        val single=when{
+            name!="pull"->null
+            left>0f&&right==0f->"pullPort"
+            right>0f&&left==0f->"pullStarboard"
+            else->null
+        }
+        val clip=clips.getValue(single?:name)
+        val rush=if(boost>.003f&&single==null)clips[name+"Fast"]else null
         val sig=name+showBody
         val transition=sig!=signature
         signature=sig
@@ -202,6 +208,7 @@ internal class Performer(book:Repertoire,parent:Entity,retro:Boolean=false){
             if(!active)continue
             if(!transition&&(group=="boat"||group=="bike"&&i==21))continue
             val cycle=when{
+                single!=null->max(left,right)
                 group=="wings"->flap
                 group=="oars"->if(i==24)left else right
                 name=="pull"&&i in 3..5->left
@@ -223,7 +230,16 @@ internal class Performer(book:Repertoire,parent:Entity,retro:Boolean=false){
                 pose.position=V(x,y,z)
                 pose.quaternion=turn
             }
-            if(transition||a.s!=b.s)pose.scaleVector=V(mix(a.s.x,b.s.x,f),mix(a.s.y,b.s.y,f),mix(a.s.z,b.s.z,f))
+            // A bent elbow and a running leg change segment length. Blend
+            // scale as well as position so the cuff stays at the wrist.
+            if(transition||a.s!=b.s||group=="body"){
+                fun scale(k:Key,l:Key)=V(mix(k.s.x,l.s.x,f),mix(k.s.y,l.s.y,f),mix(k.s.z,l.s.z,f))
+                val base=scale(a,b)
+                pose.scaleVector=if(rush!=null&&group=="body"){
+                    val peak=scale(rush[index][i],rush[(index+1)%clip.size][i])
+                    V(mix(base.x,peak.x,boost),mix(base.y,peak.y,boost),mix(base.z,peak.z,boost))
+                }else base
+            }
         }
     }
 }

@@ -52,6 +52,15 @@ internal class Journey(val map:MapData, val sound:(String)->Unit={}) {
     var speed=0f;var cruising=false;var flying=false;var air=0f;var altitude=7f
     var guided=false;var closeView=false;var slow=false
     var fast=false;var rush=0f;var wingPhase=0f
+    // Keep step cadence independent of peak ground speed. Integrating the phase
+    // avoids a sudden jump in leg position when the rider changes pace.
+    var gait=0f;private set
+    var cadence=0f;private set
+    var pedalling=0f;private set
+    var sprintTime=0f;private set
+    var surge=0f;private set
+    val lift get()=if(slow)0f else surge*(if(closeView).63f else 1f)
+    private fun easeOff(){sprintTime=0f;surge=0f}
     val pace get()=rush*if(slow).45f else 1f
     var time=0f;var timer=0f;var distance=0f
     var left=0f;var right=0f;var stepping=0f
@@ -85,7 +94,7 @@ internal class Journey(val map:MapData, val sound:(String)->Unit={}) {
         else->"循光"
     }
     fun tell(message:String,seconds:Float=3.8f){prompt=message;until=time+seconds}
-    fun clearMotion(){cruising=false;fast=false;rush=0f;speed=0f;left=0f;right=0f;stepping=0f;turning=0f;guided=false}
+    fun clearMotion(){easeOff();cadence=0f;cruising=false;fast=false;rush=0f;speed=0f;left=0f;right=0f;stepping=0f;turning=0f;guided=false}
     fun suspend(){clearMotion();if(moment==Moment.BANK)paused=true}
     private fun to(next:Moment){timer=0f;moment=next;clearMotion();paused=false;until=0f}
     private fun stand(xx:Float,zz:Float,m:Travel,angle:Float=0f){
@@ -140,7 +149,7 @@ internal class Journey(val map:MapData, val sound:(String)->Unit={}) {
     fun act(a:Act) {
         if(a==Act.RESET_TRIP){reset();return}
         if(a==Act.VIEW){if(moment==Moment.BANK)closeView=!closeView;return}
-        if(a==Act.SLOW){slow=!slow;return}
+        if(a==Act.SLOW){slow=!slow;easeOff();return}
         if(a==Act.STOP){suspend();return}
         if(a==Act.RESUME){paused=false;return}
         if(a==Act.RECALL){
@@ -177,7 +186,7 @@ internal class Journey(val map:MapData, val sound:(String)->Unit={}) {
                     if(atDock){lastStop=pier;allowNext=false}
                 }
                 Act.BOOST->{
-                    fast=!fast
+                    fast=!fast;sprintTime=0f
                     if(fast){
                         cruising=true;stepping=0f
                         if(atDock){lastStop=pier;allowNext=false}
@@ -190,7 +199,7 @@ internal class Journey(val map:MapData, val sound:(String)->Unit={}) {
                 Act.DIRECTION->{clearMotion();yaw=wrap(yaw+TURN/2f)}
                 Act.BIKE->if(!aloft&&mode!=Travel.BOAT){
                     mode=if(mode==Travel.WALK)Travel.BIKE else Travel.WALK
-                    previousMode=mode;sound("switch")
+                    previousMode=mode;easeOff();speed=speed.coerceAtMost(4.1f);sound("switch")
                 }
                 Act.OARS->row()
                 Act.PORT->row(-1)
@@ -198,7 +207,7 @@ internal class Journey(val map:MapData, val sound:(String)->Unit={}) {
                 Act.WINGS->{
                     val bridge=map.bridges.any{abs(z-it)<4.3f&&abs(x)<37f}
                     if(bridge){tell("先离开桥身，再展翼或收翼。");return}
-                    flying=!flying;left=0f;right=0f;altitude=7f;sound("wing")
+                    flying=!flying;left=0f;right=0f;altitude=7f;turning=0f;easeOff();sound("wing")
                     tell(if(flying)"羽翼张开了。再点一次，便可降落。" else "慢慢落回午后。")
                 }
                 Act.ALT_UP->altitude=(altitude+1.5f).coerceAtMost(16f)
@@ -260,7 +269,14 @@ internal class Journey(val map:MapData, val sound:(String)->Unit={}) {
         val glide=flying||air>.001f
         air=(air+dt*(if(flying).67f else -.59f)).coerceIn(0f,1f)
         rush=mix(rush,if(fast&&cruising)1f else 0f,1f-exp(-dt*2.93f))
-        wingPhase=(wingPhase+dt*(.732f+.213f*pace))%1f
+        val accelerating=fast&&cruising&&!slow
+        val before=surge
+        sprintTime=if(accelerating)min(5f,sprintTime+dt) else 0f
+        val target=smooth((sprintTime-1.25f)/2.62f)
+        surge=mix(surge,target,1f-exp(-dt*(if(accelerating)9.4f else 5.6f)))
+        if(!accelerating&&surge<.001f)surge=0f
+        if(before<.64f&&surge>=.64f)sound("wind")
+        wingPhase=(wingPhase+dt*(.732f+.213f*pace+.129f*lift))%1f
         if(guided){
             val line=if(aloft)8f else if(boat)9.8f else 22f
             val tx=if(x<0f&&!water&&!aloft)-line else line
@@ -270,13 +286,19 @@ internal class Journey(val map:MapData, val sound:(String)->Unit={}) {
         if(boat&&!glide&&stepping<=0f){
             if(cruising&&left==0f&&right==0f)row()
             val l=stroke(dt,true);val r=stroke(dt,false)
-            speed+=dt*(l+r)*(if(slow)2.68f else 5.54f)*(1f+pace*1.29f)
+            speed+=dt*(l+r)*(if(slow)2.68f else 5.54f)*(1f+pace*1.29f+1.69f*lift)
             speed*=exp(-dt*(.56f+.064f*abs(speed)))
-            speed=speed.coerceIn(-1.35f,(if(slow)2f else 4.48f)*(1f+.66f*pace))
-            if(!guided)yaw=wrap(yaw+dt*(l-r)*.87f)
+            speed=speed.coerceIn(-1.35f,(if(slow)2f else 4.48f)*(1f+.66f*pace+.67f*lift))
+            // Match the two blades before applying torque. No cyclical
+            // yaw on a double pull. Feather a single pull into and out of a turn.
+            val requested=if(guided)0f else (l-r)*.65f
+            turning=mix(turning,requested,1f-exp(-dt*(if(abs(requested)<.001f)12f else 7.3f)))
+            if(abs(turning)<.0001f)turning=0f
+            if(!guided)yaw=wrap(yaw+dt*turning)
         }else{
             val cap=if(glide)5.7f else if(ride)5f else 2.35f
-            val wish=if(stepping>0f)-1.37f else if(cruising)cap*(if(slow).522f else 1f)*(1f+pace*(if(glide).61f else if(ride).73f else .76f)) else 0f
+            val wish=if(stepping>0f)-1.37f else if(cruising)cap*(if(slow).522f else 1f)*(1f+pace*(if(glide).61f else if(ride).73f else .76f)
+                +lift*(if(glide)1.61f else if(ride)1.22f else 1.53f)) else 0f
             speed=mix(speed,wish,1f-exp(-dt*(if(glide)2.7f else 5.1f)))
         }
         if(abs(speed)<.001f)speed=0f
@@ -325,7 +347,20 @@ internal class Journey(val map:MapData, val sound:(String)->Unit={}) {
             x=x.coerceIn(-bankLimit,bankLimit)
         }
         x=x.coerceIn(-43f,43f);z=z.coerceIn(UPSTREAM,DOWNSTREAM)
-        distance+=hypot(x-ox,z-oz)
+        val travelled=hypot(x-ox,z-oz)
+        distance+=travelled
+        val v=travelled/dt
+        cadence=if(mode==Travel.WALK&&!aloft&&v>.06f){
+            // One cycle is two steps. A sprint lengthens the stride.
+            val brisk=when {
+                v<1.55f->v*.633f
+                v<2.5f->.98115f+(v-1.55f)*.292f
+                else->1.25855f+(v-2.5f)*.161f
+            }
+            min(2.03f,brisk)
+        }else 0f
+        gait=(gait+(if(speed<0f)-1 else 1)*cadence*dt)%1f
+        if(mode==Travel.BIKE)pedalling=(pedalling+dt*min(1.94f,v*.179f))%1f
         for(o in map.seeds){
             if(o.found||abs(o.y-elevation-.95f)>2.04f||abs(o.z-z)>2.9f)continue
             if(hypot(o.x-x,o.z-z)<(if(glide)2.7f else 2.17f)){
@@ -341,7 +376,7 @@ internal class Journey(val map:MapData, val sound:(String)->Unit={}) {
     }
     fun reset(){
         stand(22f,6f,Travel.WALK);to(Moment.BANK)
-        previousMode=mode;time=0f;wingPhase=0f;distance=0f;count=0;score=0;met=false
+        previousMode=mode;time=0f;wingPhase=0f;gait=0f;pedalling=0f;distance=0f;count=0;score=0;met=false
         lastStop=Float.NaN;allowNext=true;salute=-1;greetingUntil=0f;bump=0f
         map.seeds.forEach{it.found=false};visited.clear()
         zoom=1f;frameX=0f;frameY=0f

@@ -134,7 +134,7 @@ private class Wayfarer(val id:Int,a:JSONArray,cast:JSONArray){
 }
 
 private class Regatta(val book:Repertoire,val banks:Entity){
-    val boats=book.data.list("boats").map{it.numbers() to book.place(banks,"sail").size(it.f(2))}
+    val boats=book.data.list("boats").mapIndexed{i,a->a.numbers() to book.place(banks,"sail"+i%3).size(a.f(2))}
     private val glaze=book.place(banks,"glaze")
     private val glint=book.place(banks,"glaze")
     private val rings=Array(10){book.place(banks,"ring").apply{enabled=false}}
@@ -154,8 +154,8 @@ private class Regatta(val book:Repertoire,val banks:Entity){
             e.show(abs(q.z-a[1])<99f)
             if(abs(q.z-a[1])<99f){
                 val u=t*a[4]+i*1.625f
-                e.at(a[0]+.98f*sin(u*.8f),.029f*sin(t*1.67f+i*2f),a[1]+4.81f*cos(u))
-                    .look(a[3]+.247f*sin(u+.81f),0f,.042f*sin(t*1.21f+i))
+                e.at(a[0]+.63f*sin(u*.8f),.019f*sin(t*1.29f+i*2f),a[1]+3.64f*cos(u))
+                    .look(a[3]+.14f*sin(u+.81f),0f,.026f*sin(t*1.21f+i))
             }
         }
         if(q.mode==Travel.BOAT&&!q.aloft&&t-last>.38f-.17f*q.pace&&abs(q.speed)>.25f){
@@ -209,6 +209,11 @@ internal class Riverside(private val book:Repertoire,val q:Journey):Closeable{
     private val castShadow=book.place(banks,"shade")
     private val wake=book.place(banks,"wake")
     private val breeze=book.place(banks,"gust")
+    // Sparse, translucent brush strokes at different physical depths.
+    // The projected centre, headset FOV and head tracking are left untouched.
+    private val wind=Array(2){i->book.place(morning,"airflow$i")}
+    private val windOpacity=wind.map{it.fade()}
+    private var flowPhase=0f
     private val portraitShadow=book.place(banks,"shade").at(ECHO_X+.78f,.363f,ECHO_Z+.56f).stretch(2.95f,1f,.78f).look(-.59f)
     private val younger=Performer(book,banks,true)
     private val here=book.place(banks,"shade").at(ECHO_X,.363f,ECHO_Z).stretch(1.1f,1f,.94f)
@@ -295,9 +300,9 @@ internal class Riverside(private val book:Repertoire,val q:Journey):Closeable{
                 else->"still"
             }
             val phase=when(beat){
-                "walk"->q.distance*.534f
-                "ride","pedal"->q.distance*.179f
-                "pull"->(q.left+q.right)*.5f
+                "walk"->q.gait
+                "ride","pedal"->q.pedalling
+                "pull"->max(q.left,q.right)
                 "soar","glide"->q.wingPhase
                 else->t*.337f
             }
@@ -314,10 +319,22 @@ internal class Riverside(private val book:Repertoire,val q:Journey):Closeable{
         val skimming=boating&&!q.aloft&&abs(q.speed)>.32f
         wake.show(skimming)
         if(skimming)wake.at(q.x,.036f,q.z).look(-q.yaw).stretch(.98f+sin(q.time*4.2f)*.045f,1f,.53f+abs(q.speed)*.071f)
-        val racing=third&&q.fast&&q.rush>.36f&&q.speed>2f
+        val racing=third&&!q.slow&&q.fast&&q.rush>.36f&&q.speed>2f
         breeze.show(racing)
         if(racing)breeze.at(q.x,q.elevation+.05f,q.z).look(-q.yaw)
             .stretch(if(boating)1.5f else .93f,1f,q.rush*(.92f+sin(q.time*8.12f)*.08f))
+        val forceOfWind=q.lift*smooth((q.speed-2.85f)/3.5f)
+        if(forceOfWind>.002f)flowPhase=(flowPhase+dt*(.56f+q.speed*.046f))%1f
+        for(i in wind.indices){
+            val w=wind[i]
+            val u=(flowPhase+i*.5f)%1f
+            val alpha=forceOfWind*(.5f-.5f*cos(u*TURN))*(if(third).48f else .29f)
+            w.show(alpha>.002f)
+            if(alpha>.002f){
+                w.at(0f,1.65f,.875f*u)
+                windOpacity[i].opacity=alpha
+            }
+        }
         val d=hypot(q.x-ECHO_X,q.z-ECHO_Z)
         val known=q.count>=NEED&&d<55f
         here.show(known);portraitShadow.show(known);younger.root.show(known)

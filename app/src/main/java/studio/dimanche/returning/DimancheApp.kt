@@ -49,7 +49,7 @@ internal class Diary(private val prefs:SharedPreferences){
 class DimancheApp:Application(){
     override fun onCreate(){
         super.onCreate()
-        Log.i(LOG,"Start / Spatial SDK / 1.0")
+        Log.i(LOG,"Start / Spatial SDK / 1.0.1")
         val book=Diary(getSharedPreferences("afternoon",MODE_PRIVATE))
         launch{
             DefaultWindowContainer {
