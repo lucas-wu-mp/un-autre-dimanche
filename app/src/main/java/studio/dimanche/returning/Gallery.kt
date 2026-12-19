@@ -8,6 +8,11 @@ import androidx.compose.foundation.*
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsHoveredAsState
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import com.pico.spatial.core.platform.SpatialBuild
+import com.pico.spatial.ui.foundation.hover.spatialHoverEffect
+import com.pico.spatial.ui.foundation.hover.spatialHoverEffectGroup
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -49,14 +54,27 @@ internal val frameShape=RoundedCornerShape(19.dp)
     val source=remember{MutableInteractionSource()}
     val hover by source.collectIsHoveredAsState()
     val down by source.collectIsPressedAsState()
-    val active=hover||down
+    val focused by source.collectIsFocusedAsState()
+    val active=hover||focused||down
     val shape=RoundedCornerShape(9.dp)
-    val bg=when{down->brass;active->Color(0xffffe6ae);focus->ivory;else->Color(0xb41b302c)}
+    val warm=Color(0xffffe3a5)
+    val bg=when{down->brass;active->warm;focus->Color(0xff304e41);else->Color(0xda1b302c)}
     Box(modifier.width(w.dp).height(76.dp).clip(shape).background(bg)
-        .border(1.dp,if(active)brass else Color(0x8cd7bd86),shape)
+        .border(if(focus)2.dp else 1.dp,if(active||focus)brass else Color(0x8cd7bd86),shape)
+        .spatialHoverEffectGroup()
         .clickable(interactionSource=source,indication=null,role=Role.Button,onClick=click),
         contentAlignment=Alignment.Center){
-        Line(s,n,if(focus||active)green else ivory,1.35f)
+        Line(s,n,if(active)green else ivory,1.35f)
+        // System-rendered hover. No gaze coordinates enter application state.
+        // Mouse, keyboard focus and press feedback use the interaction source.
+        if(SpatialBuild.isSpatialPlatform()&&!active){
+            Box(Modifier.matchParentSize().clearAndSetSemantics{}
+                .spatialHoverEffect { state -> alpha(if(state.isActive)1f else 0f) }
+                .background(warm,shape).border(2.dp,brass,shape),
+                contentAlignment=Alignment.Center){
+                Line(s,n,green,1.35f)
+            }
+        }
     }
 }
 @Composable private fun imageFile(path:String,level:Int=1):ImageBitmap?{
@@ -227,8 +245,8 @@ internal val frameShape=RoundedCornerShape(19.dp)
             }
         }
         Line("芝加哥艺术博物馆",25,ivory,2f)
-        Line("刚才请我帮忙拍照的，是四年前的我。",30)
-        Line(if(done)"早知道是他，我就晚一点按快门了。" else "　",31,brass)
+        Line("我以为，见到四年前的自己，我会有好多话想说。",30)
+        Line(if(done)"真见了，只想陪他在这儿多站一会儿。" else "　",31,brass)
     }
 }
 @Composable internal fun Album(book:Diary){
